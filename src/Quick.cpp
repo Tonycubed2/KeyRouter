@@ -21,6 +21,9 @@ namespace Quick
 		std::vector<std::string> g_names;
 		int                      g_highlight{ 0 };
 		std::string              g_keyName;
+		int                      g_hovered{ -1 };  // (1.6.8) line under the pointer, -1 = none
+		int                      g_hoverButton{ 0 };  // (1.6.8) question up: 1 = pointer on Yes, 2 = on No
+		int                      g_clicked{ 0 };      // (1.6.8) left click seen by Key Router: 1 = Yes, 2 = No
 		int                      g_confirm{ -1 };  // (1.6.6) right-clicked line waiting for Yes / No, -1 = none
 		bool                     g_placeAtMouse{ false };
 		ImVec2                   g_pos{ 0, 0 };
@@ -118,13 +121,26 @@ namespace Quick
 				Text("Are you sure you want to make %s the default for %s?", who.c_str(), g_keyName.c_str());
 				TextDisabled("%s", "It will get this key from now on, without asking (like Remember my choice).");
 				Spacing();
-				if (Button("   Yes   ")) {
+				// (1.6.8) the click is also taken from the input frame by Key Router (g_clicked): SKSE Menu
+				// Framework does not always pass mouse clicks on to the buttons
+				g_hoverButton = 0;
+				const bool yes = Button("   Yes   ");
+				if (IsItemHovered()) {
+					g_hoverButton = 1;
+				}
+				SameLine();
+				const bool no = Button("   No   ");
+				if (IsItemHovered()) {
+					g_hoverButton = 2;
+				}
+				const int clicked = g_clicked;
+				g_clicked = 0;
+				if (yes || clicked == 1) {
 					answer = TakeAnswer(g_confirm);
 					remember = answer.has_value();
 					g_confirm = -1;
-				}
-				SameLine();
-				if (Button("   No   ")) {
+				} else if (no || clicked == 2) {
+					logger::info("Quick list: not made the default, back to the list");
 					g_confirm = -1;  // back to the list
 				}
 				End();
@@ -132,6 +148,7 @@ namespace Quick
 				Send(answer, remember);
 				return;
 			}
+			g_hovered = -1;
 			// The highlighted line: a strong gold bar with dark text, so it stands out from the rest
 			PushStyleColor(ImGuiCol_Header, ImVec4{ 0.93F, 0.72F, 0.28F, 1.0F });
 			PushStyleColor(ImGuiCol_HeaderHovered, ImVec4{ 0.93F, 0.72F, 0.28F, 1.0F });
@@ -152,6 +169,9 @@ namespace Quick
 				}
 				if (selected) {
 					PopStyleColor();
+				}
+				if (IsItemHovered()) {
+					g_hovered = i;
 				}
 				// the pointer takes the highlight only when it moves, so it does not fight the wheel
 				if (mouseMoved && IsItemHovered()) {
@@ -204,6 +224,9 @@ namespace Quick
 			g_names = std::move(a_names);
 			g_keyName = std::move(a_keyName);
 			g_confirm = -1;
+			g_hovered = -1;
+			g_hoverButton = 0;
+			g_clicked = 0;
 			g_highlight = 0;
 			g_placeAtMouse = true;
 		}
@@ -233,6 +256,32 @@ namespace Quick
 	bool OpenNoLock()
 	{
 		return g_openFlag.load(std::memory_order_relaxed);
+	}
+
+	// (1.6.8) A right-click, seen by Key Router itself in the input frame. SKSE Menu Framework does not
+	// always pass the right mouse button on to the list, so the list's own right-click check missed it.
+	void RightClick()
+	{
+		std::scoped_lock lock(g_lock);
+		if (g_id == 0 || g_confirm >= 0 || g_hovered < 0 || g_hovered >= static_cast<int>(g_names.size())) {
+			return;  // not over a line, or the question is already up
+		}
+		g_confirm = g_hovered;
+		g_highlight = g_hovered;
+		g_hoverButton = 0;
+		g_clicked = 0;
+		logger::info("Quick list: right-click on {}, asking whether to make it the default", g_names[static_cast<std::size_t>(g_hovered)]);
+	}
+
+	// (1.6.8) A left click, seen by Key Router itself in the input frame: answers the
+	// "make it the default?" question when the pointer is on Yes or No
+	void LeftClick()
+	{
+		std::scoped_lock lock(g_lock);
+		if (g_id == 0 || g_confirm < 0 || g_hoverButton == 0) {
+			return;
+		}
+		g_clicked = g_hoverButton;
 	}
 
 	void Wheel(int a_steps)

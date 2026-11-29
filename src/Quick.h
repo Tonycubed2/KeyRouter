@@ -23,6 +23,8 @@ namespace Quick
 	bool          Stalled();  // the list is open; safe from any thread, even inside the list's drawing
 
 	// From the input frame while the list is open
+	void LeftClick();   // (1.6.8) left mouse button down: Yes / No of the "make it the default?" question
+	void RightClick();  // (1.6.8) right mouse button down while the list is open
 	void Wheel(int a_steps);  // + up, - down
 	void PickHighlighted();   // Enter
 

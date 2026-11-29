@@ -1,4 +1,4 @@
-Key Router 1.6.6 (BETA)
+Key Router 1.6.8 (BETA)
 =======================
 
 BETA - BEST EFFORT, NO GUARANTEES. Make a save before installing. The Move feature edits other
@@ -212,6 +212,27 @@ Each time the map opens, KeyRouter.log gets one [map] line per used key.
   was a script, the game or nobody). Skyrim reads the keyboard through DirectInput, so the game
   itself does not need these messages during play. KeyRouter.log names the mod the gate sits in
   front of. Part of PollHooks.
+
+1.6.8
+-----
+- Quick conflict window: the right-click that makes a mod the default (added in 1.6.6) did not
+  work in game. SKSE Menu Framework did not pass the right mouse button on to the list, and it
+  did not pass the click on Yes or No on to those buttons either, so nothing happened. Key Router
+  now reads both clicks from the game's input itself, the same way it already reads Enter and
+  the wheel: a right-click on a line asks "Are you sure you want to make <mod> the default for
+  <key>?", and a click on Yes or No answers it. KeyRouter.log notes the right-click and a No.
+- Diagnostics (Diagnostics=1 only): KeyRouter.log now says when a key press or mouse button was
+  taken out of the input by a mod that reads input before the game hands it out, and, for a key
+  that goes to SKSE Menu Framework, whether it still reached the game.
+
+1.6.7
+-----
+- A remembered choice now also holds while a menu is open. Before, every key press in a menu
+  went to everyone, so a key set to Nobody (or to one mod) still reached the other mods there:
+  with Delete set to Nobody, Delete in any menu still opened Modex. Now Nobody stays Nobody and
+  a picked mod stays the only mod that gets the key, in menus too. Keys with no remembered
+  choice still go to everyone in menus, and no window opens in a menu (unless "Also check
+  while menus are open" is on). The game's own menus still get the key as before.
 
 1.6.6
 -----

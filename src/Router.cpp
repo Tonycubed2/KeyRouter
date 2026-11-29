@@ -1348,6 +1348,8 @@ namespace Router
 			if (Quick::OpenId() != 0 && head) {
 				int             steps = 0;
 				bool            enter = false;
+				bool            rightClick = false;
+				bool            leftClick = false;
 				RE::InputEvent* first = nullptr;
 				RE::InputEvent* last = nullptr;
 				for (auto* e = head; e;) {
@@ -1367,6 +1369,10 @@ namespace Router
 						} else if (b->IsDown() && ((b->GetDevice() == RE::INPUT_DEVICE::kKeyboard && (b->GetIDCode() == 0x1C || b->GetIDCode() == 0x9C)) ||
 													  (b->GetDevice() == RE::INPUT_DEVICE::kMouse && b->GetIDCode() == 2))) {
 							enter = true;  // Enter or a wheel click
+						} else if (b->IsDown() && b->GetDevice() == RE::INPUT_DEVICE::kMouse && b->GetIDCode() == 1) {
+							rightClick = true;  // (1.6.8) right-click: "make it the default?"
+						} else if (b->IsDown() && b->GetDevice() == RE::INPUT_DEVICE::kMouse && b->GetIDCode() == 0) {
+							leftClick = true;  // (1.6.8) Yes / No of that question
 						}
 					}
 					if (!wheel) {
@@ -1388,6 +1394,12 @@ namespace Router
 				}
 				if (enter) {
 					Quick::PickHighlighted();
+				}
+				if (leftClick) {
+					Quick::LeftClick();
+				}
+				if (rightClick) {
+					Quick::RightClick();
 				}
 			}
 			if (!head) {
@@ -1455,6 +1467,14 @@ namespace Router
 						logger::info("[keys] {} pressed while still marked {}: no check", Keys::Name(*code), ModeName(state.mode));
 					}
 					continue;
+				}
+				if (!g_popup && !g_delivery && !gameplay && !Settings::checkInMenus) {
+					// In a menu no window is opened, but a remembered choice (Nobody or a mod)
+					// still holds: a key set to Nobody must not reach the mods in a menu either
+					auto menuCandidates = GatherCandidates(*code, false);
+					if (menuCandidates.size() >= 2 && ApplyRemembered(*code, menuCandidates)) {
+						continue;
+					}
 				}
 				if (g_popup || g_delivery || (!gameplay && !Settings::checkInMenus)) {
 					if (Settings::logKeys) {
@@ -1620,7 +1640,57 @@ namespace Router
 			bool                                                      prepared{ false };
 			bool                                                      consumed{ false };
 			std::vector<std::pair<RE::InputEvent*, RE::InputEvent*>> links;  // event, its real next
+			std::vector<std::uint32_t>                                passDowns;  // (1.6.8 diag) key presses handed to the mods in between
 		};
+
+		// (1.6.8 diag) a press of a key that went to SKSE Menu Framework: check soon after whether its window opened
+		std::uint32_t g_menuCheckCode{ 0 };  // g_lock
+		std::uint64_t g_menuCheckAt{ 0 };    // g_lock
+
+		std::vector<std::uint32_t> DownCodes(RE::InputEvent* a_head)
+		{
+			std::vector<std::uint32_t> codes;
+			for (auto* e = a_head; e && codes.size() < kMaxChain; e = e->next) {
+				if (const auto code = CodeOf(e); code && e->AsButtonEvent()->IsDown()) {
+					codes.push_back(*code);
+				} else if (e->GetEventType() == RE::INPUT_EVENT_TYPE::kButton && e->GetDevice() == RE::INPUT_DEVICE::kMouse) {
+					// mouse buttons too (also with IncludeMouseButtons off), not the wheel
+					auto* b = e->AsButtonEvent();
+					const auto id = b->GetIDCode();
+					if (b->IsDown() && id < 8 && Keys::kMouseBase + id <= Keys::kMouseLast) {
+						codes.push_back(Keys::kMouseBase + id);
+					}
+				}
+			}
+			return codes;
+		}
+
+		// g_lock held. (1.6.8 diag) Which presses the mods between the early hook and the send function
+		// took out of the frame. a_arrived null: the frame never reached the send function.
+		void LogEarlyOutcome(const EarlyFrame& a_early, RE::InputEvent* const* a_arrived)
+		{
+			if (!Settings::diagnostics || a_early.passDowns.empty()) {
+				return;
+			}
+			const auto arrived = a_arrived ? DownCodes(*a_arrived) : std::vector<std::uint32_t>{};
+			for (const auto code : a_early.passDowns) {
+				const bool there = std::find(arrived.begin(), arrived.end(), code) != arrived.end();
+				const auto& state = g_keys[code];
+				const bool  toMenuFramework = state.mode == Mode::kRouted &&
+				                             std::find(state.owners.begin(), state.owners.end(), "dll:sksemenuframework") != state.owners.end();
+				if (!a_arrived) {
+					logger::info("[diag] {} press: the frame never reached the send function (a mod between Key Router's early hook and the send function dropped it)", Keys::Name(code));
+				} else if (!there) {
+					logger::info("[diag] {} press: taken out of the frame by a mod between Key Router's early hook and the send function", Keys::Name(code));
+				} else if (toMenuFramework) {
+					logger::info("[diag] {} press: still in the frame at the send function", Keys::Name(code));
+				}
+				if (toMenuFramework) {
+					g_menuCheckCode = code;
+					g_menuCheckAt = NowMs() + 300;
+				}
+			}
+		}
 
 		thread_local EarlyFrame* t_early = nullptr;
 		InputFn                  g_earlyPrev{ nullptr };
@@ -1749,6 +1819,9 @@ namespace Router
 						}
 						passHead = kept.empty() ? nullptr : kept.front();
 					}
+					if (Settings::diagnostics) {
+						early.passDowns = DownCodes(passHead);
+					}
 				}
 			}
 
@@ -1764,6 +1837,7 @@ namespace Router
 				// nothing below reached the send function: put the chain back, do the bookkeeping
 				RestoreLinks(early);
 				std::unique_lock lock(g_lock);
+				LogEarlyOutcome(early, nullptr);
 				SendFrame(early.frame, lock, false);
 			}
 		}
@@ -1786,6 +1860,10 @@ namespace Router
 			// Reached through the early hook: the frame is already prepared
 			if (auto* early = t_early; early && !early->consumed) {
 				early->consumed = true;
+				if (early->prepared && !early->passDowns.empty()) {
+					std::scoped_lock diagLock(g_lock);
+					LogEarlyOutcome(*early, a_events);
+				}
 				RestoreLinks(*early);
 				LearnEarlyReaders();
 				if (!early->prepared) {
@@ -1814,6 +1892,11 @@ namespace Router
 		{
 			std::unique_lock lock(g_lock);
 			const auto       now = NowMs();
+			if (g_menuCheckAt != 0 && now >= g_menuCheckAt) {
+				logger::info("[diag] 300 ms after {} went to SKSE Menu Framework: a Menu Framework window is {}", Keys::Name(g_menuCheckCode),
+					Menu::BlockingWindowOpen() ? "open" : "NOT open");
+				g_menuCheckAt = 0;
+			}
 			auto*            ui = RE::UI::GetSingleton();
 			const bool       quickOpen = Quick::IsOpen();
 			const bool       boxOpen = quickOpen || (ui && ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME));
