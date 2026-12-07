@@ -1,4 +1,4 @@
-Key Router 1.6.8 (BETA)
+Key Router 4 (BETA)
 =======================
 
 BETA - BEST EFFORT, NO GUARANTEES. Make a save before installing. The Move feature edits other
@@ -212,6 +212,23 @@ Each time the map opens, KeyRouter.log gets one [map] line per used key.
   was a script, the game or nobody). Skyrim reads the keyboard through DirectInput, so the game
   itself does not need these messages during play. KeyRouter.log names the mod the gate sits in
   front of. Part of PollHooks.
+
+4
+-
+- More Informative Console is now a passive mod in the INI that comes with Key Router: its keys
+  only work while the console is open, so it no longer counts as a conflict.
+- Snapshot is a passive mod too: its key (L) has to be held 8 seconds; a normal press does nothing.
+- Keyboard map, Move: KeyRouter.log now records every step (waiting for the new key, the key taken,
+  done or failed and why). When Move is cancelled before a key was taken, the log says which key
+  was already held down when Move started and which pressed key had no DirectX code, if any.
+
+3
+-
+- Fixed: keys typed into an SKSE Menu Framework (F1) text box reached the game. Typing "I" opened
+  the inventory, "T" the wait menu, and other hotkeys fired. Key Router sent its own copy of each key
+  frame, which brought back the keys SKSE Menu Framework had taken out while its window was open.
+  Keys any mod takes out of the frame now stay out. Keys Key Router holds back itself, and presses it
+  replays after you pick a mod, work as before.
 
 1.6.8
 -----

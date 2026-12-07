@@ -394,6 +394,8 @@ namespace Viewer
 			Router::HowTo         how;
 			std::uint32_t         to{ 0 };
 			std::array<bool, 256> downAtStart{};
+			int                   heldVk{ 0 };      // (4) a key that was already down when the wait began
+			int                   unmappedVk{ 0 };  // (4) a key that was pressed but has no DirectX code
 		};
 		MoveState   g_move;
 		std::string g_moveStatus;
@@ -414,10 +416,15 @@ namespace Viewer
 					continue;
 				}
 				if (g_move.downAtStart[vk]) {
+					g_move.heldVk = vk;
 					continue;
 				}
 				if (const auto dx = Keys::VkToDx(static_cast<std::uint32_t>(vk)); dx != 0 && dx < Keys::kMouseBase) {
+					logger::info("Keyboard map: Move got the new key {} (Windows key code 0x{:X})", Keys::Name(dx), vk);
 					return dx;
+				}
+				if (vk >= 0x08 && vk != VK_LBUTTON && vk != VK_RBUTTON && vk != VK_MBUTTON) {
+					g_move.unmappedVk = vk;
 				}
 			}
 			return 0;
@@ -429,6 +436,7 @@ namespace Viewer
 			const auto result = Fix::MoveKey(*g_move.how.origin, g_move.to);
 			g_moveOk = result.ok;
 			g_moveStatus = result.message;
+			logger::info("Keyboard map: Move {}: {}", result.ok ? "done" : "FAILED", result.message);
 			if (result.ok) {
 				Moved m;
 				m.path = g_move.how.origin->path;
@@ -549,6 +557,10 @@ namespace Viewer
 				TextColored(warn, "Press the new key for %s (%s)", g_move.bind.name.c_str(), g_move.how.text.c_str());
 				SameLine();
 				if (SmallButton("Cancel##move")) {
+					// (4) say why no key was taken, for reports like "only Cancel did anything"
+					logger::info("Keyboard map: Move cancelled before a new key was taken (last key held since the start: {}, last key without a DirectX code: {})",
+						g_move.heldVk ? std::format("0x{:X}", g_move.heldVk) : std::string("none"),
+						g_move.unmappedVk ? std::format("0x{:X}", g_move.unmappedVk) : std::string("none"));
 					g_move = MoveState{};
 				} else if (const auto key = CapturedKey(); key != 0) {
 					g_move.to = key;
@@ -624,6 +636,7 @@ namespace Viewer
 								g_move.bind.howTo = { h };
 								g_move.how = h;
 								g_moveStatus.clear();
+								logger::info("Keyboard map: Move {} ({}): waiting for the new key", b.name, h.text);
 								for (int vk = 0; vk < 256; ++vk) {
 									g_move.downAtStart[vk] = DownVk(vk);
 								}
