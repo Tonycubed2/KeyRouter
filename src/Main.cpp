@@ -21,7 +21,7 @@
 #include "Viewer.h"
 
 SKSEPluginInfo(
-	.Version = REL::Version{ 1, 6, 6, 0 },
+	.Version = REL::Version{ 3, 0, 0, 0 },
 	.Name = "KeyRouter"sv,
 	.Author = "tonycubed2"sv,
 	.StructCompatibility = SKSE::StructCompatibility::Independent,
@@ -77,7 +77,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
 	SKSE::Init(a_skse);
 
-	logger::info("Key Router 1.6.8 loading; game runtime {}", REL::Module::get().version().string());
+	logger::info("Key Router 3 loading; game runtime {}", REL::Module::get().version().string());
 
 	Settings::Load();
 	Keys::Init();

@@ -1641,6 +1641,7 @@ namespace Router
 			bool                                                      consumed{ false };
 			std::vector<std::pair<RE::InputEvent*, RE::InputEvent*>> links;  // event, its real next
 			std::vector<std::uint32_t>                                passDowns;  // (1.6.8 diag) key presses handed to the mods in between
+			std::vector<RE::InputEvent*>                              passed;     // (3) the events handed to the mods in between
 		};
 
 		// (1.6.8 diag) a press of a key that went to SKSE Menu Framework: check soon after whether its window opened
@@ -1696,6 +1697,41 @@ namespace Router
 		InputFn                  g_earlyPrev{ nullptr };
 		std::set<std::string>    g_earlyStems;  // g_lock; lowercase DLL names between the two hooks
 		std::atomic<int>         g_earlyLearns{ 0 };
+
+		// (3) Events a mod between the two hooks took out of the frame stay out of it. SKSE Menu Framework takes
+		// every key out while one of its windows is open (typing in a text box, for one): the send hook used to send
+		// Key Router's own copy of the whole frame, so those keys reached the game anyway (I opened the inventory,
+		// T the wait menu...). Only events Key Router handed down and that did not arrive are dropped; the ones Key
+		// Router itself held back from the mods in between are still sent, and so is a replayed press.
+		// Returns the links to put back after the frame is sent.
+		std::vector<std::pair<RE::InputEvent*, RE::InputEvent*>> DropTaken(Frame& a_frame, const std::vector<RE::InputEvent*>& a_passed,
+			const std::unordered_set<RE::InputEvent*>& a_arrived)
+		{
+			std::vector<std::pair<RE::InputEvent*, RE::InputEvent*>> links;
+			std::vector<RE::InputEvent*>                             kept;
+			std::size_t                                              keptReal = 0;
+			for (std::size_t i = 0; i < a_frame.nodes.size(); ++i) {
+				auto*      e = a_frame.nodes[i];
+				const bool taken = i >= a_frame.firstReal && !a_arrived.contains(e) &&
+				                   std::find(a_passed.begin(), a_passed.end(), e) != a_passed.end();
+				if (!taken) {
+					kept.push_back(e);
+					keptReal += i >= a_frame.firstReal ? 1 : 0;
+				}
+			}
+			if (kept.size() == a_frame.nodes.size()) {
+				return links;
+			}
+			for (auto* e : a_frame.nodes) {
+				links.emplace_back(e, e->next);
+			}
+			for (std::size_t i = 0; i < kept.size(); ++i) {
+				kept[i]->next = i + 1 < kept.size() ? kept[i + 1] : nullptr;
+			}
+			a_frame.head = kept.empty() ? nullptr : kept.front();
+			a_frame.nodes = std::move(kept);
+			return links;
+		}
 
 		void RestoreLinks(EarlyFrame& a_early)
 		{
@@ -1819,6 +1855,9 @@ namespace Router
 						}
 						passHead = kept.empty() ? nullptr : kept.front();
 					}
+					for (auto* e = passHead; e && early.passed.size() < kMaxChain; e = e->next) {
+						early.passed.push_back(e);
+					}
 					if (Settings::diagnostics) {
 						early.passDowns = DownCodes(passHead);
 					}
@@ -1864,6 +1903,10 @@ namespace Router
 					std::scoped_lock diagLock(g_lock);
 					LogEarlyOutcome(*early, a_events);
 				}
+				std::unordered_set<RE::InputEvent*> arrived;  // (3) what the mods in between let through
+				for (auto* e = a_events ? *a_events : nullptr; e && arrived.size() < kMaxChain; e = e->next) {
+					arrived.insert(e);
+				}
 				RestoreLinks(*early);
 				LearnEarlyReaders();
 				if (!early->prepared) {
@@ -1872,7 +1915,11 @@ namespace Router
 				}
 				Diag::HookStep("waiting for Key Router lock", "");
 				std::unique_lock lock(g_lock);
+				const auto       links = DropTaken(early->frame, early->passed, arrived);
 				SendFrame(early->frame, lock, true);
+				for (const auto& [ev, next] : links) {
+					ev->next = next;
+				}
 				return;
 			}
 
@@ -2101,6 +2148,28 @@ namespace Router
 		if (!data || !vm || !data->LookupModByName("SpellHotbar.esp") || !GetModuleHandleW(L"SpellHotbar.dll")) {
 			return;
 		}
+		// 2026-12-06: Spell Hotbar 1 and Spell Hotbar 2 on together crashed the game here (two DLLs
+		// registering the same script's functions). Ask only when Spell Hotbar 1 is the one running.
+		if (GetModuleHandleW(L"SpellHotbar2.dll")) {
+			logger::warn("Spell Hotbar: SpellHotbar.dll and SpellHotbar2.dll are both loaded (two Spell Hotbar versions on): bars not asked");
+			return;
+		}
+		// and only functions the loaded SpellHotbar script really has
+		RE::BSTSmartPointer<RE::BSScript::ObjectTypeInfo> type;
+		if (!vm->GetScriptObjectType1(RE::BSFixedString{ "SpellHotbar" }, type) || !type) {
+			logger::warn("Spell Hotbar: script SpellHotbar not found: bars not asked");
+			return;
+		}
+		auto hasGlobal = [&](const char* a_name) {
+			const auto* it = type->GetGlobalFuncIter();
+			for (std::uint32_t i = 0; it && i < type->GetNumGlobalFuncs(); ++i) {
+				const auto& fn = it[i].func;
+				if (fn && _stricmp(fn->GetName().c_str(), a_name) == 0) {
+					return true;
+				}
+			}
+			return false;
+		};
 		struct Query
 		{
 			const char*   function;
@@ -2114,6 +2183,10 @@ namespace Router
 			{ "isAltBarEnabled", "Alt bar", 0x38, 0xB8 },
 		};
 		for (const auto& q : queries) {
+			if (!hasGlobal(q.function)) {
+				logger::warn("Spell Hotbar: script SpellHotbar has no {}: {} not asked", q.function, q.bar);
+				continue;
+			}
 			RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback{ new BoolResult([q](bool a_on) {
 				logger::info("Spell Hotbar: {} is {}", q.bar, a_on ? "on" : "off");
 				if (!a_on) {

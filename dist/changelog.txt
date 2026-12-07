@@ -1,0 +1,3 @@
+Version 3
+- Fixed: keys typed into an SKSE Menu Framework (F1) text box reached the game. Typing "I" opened the inventory, "T" the wait menu, and other hotkeys fired. Key Router sent its own copy of each key frame, which brought back the keys SKSE Menu Framework had taken out while its window was open. Keys any mod takes out of the frame now stay out.
+- Keys Key Router holds back itself, and presses it replays after you pick a mod, work as before.
