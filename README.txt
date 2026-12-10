@@ -86,7 +86,7 @@ Log: Documents\My Games\Skyrim Special Edition\SKSE\KeyRouter.log
 KEYBOARD MAP (1.2.0)
 --------------------
 Hold Backspace for 10 seconds (Skyrim must be the active window) and a map of a 104-key
-keyboard plus the mouse buttons opens. The game is paused while it is open.
+keyboard plus the mouse buttons and a G1-G9 row opens (G-keys: set G1-G9 to F13-F21 in G Hub or iCUE). The game is paused while it is open.
 
   green  = no mod uses the key
   orange = one mod uses it
@@ -212,6 +212,15 @@ Each time the map opens, KeyRouter.log gets one [map] line per used key.
   was a script, the game or nobody). Skyrim reads the keyboard through DirectInput, so the game
   itself does not need these messages during play. KeyRouter.log names the mod the gate sits in
   front of. Part of PollHooks.
+
+5
+-
+- Keyboard map: new G-KEYS row (G1 to G9) under the keyboard. Skyrim only sees a G-key when the
+  keyboard software sends a normal key for it: in Logitech G Hub (or Corsair iCUE) assign G1 to F13,
+  G2 to F14 and so on up to G9 to F21. The map then shows which mods use each G-key, the same as
+  any other key, and conflicts on them are routed like any other key.
+- F13 to F24 are now known everywhere: mod config files that use them are read, and they can be
+  used as key names ("F13" ... "F24"). Scan codes: F13-F15 = 100-102, F16-F23 = 103-110, F24 = 118.
 
 4
 -

@@ -30,6 +30,8 @@ namespace Keys
 			{ 0x4A, "Num -" }, { 0x4B, "Num 4" }, { 0x4C, "Num 5" }, { 0x4D, "Num 6" },
 			{ 0x4E, "Num +" }, { 0x4F, "Num 1" }, { 0x50, "Num 2" }, { 0x51, "Num 3" },
 			{ 0x52, "Num 0" }, { 0x53, "Num ." }, { 0x56, "ISO \\" }, { 0x57, "F11" }, { 0x58, "F12" },
+			{ 0x64, "F13" }, { 0x65, "F14" }, { 0x66, "F15" }, { 0x67, "F16" }, { 0x68, "F17" }, { 0x69, "F18" },
+			{ 0x6A, "F19" }, { 0x6B, "F20" }, { 0x6C, "F21" }, { 0x6D, "F22" }, { 0x6E, "F23" }, { 0x76, "F24" },
 			{ 0x9C, "Num Enter" }, { 0x9D, "Right Ctrl" }, { 0xB5, "Num /" }, { 0xB7, "Print Screen" },
 			{ 0xB8, "Right Alt" }, { 0xC5, "Pause" }, { 0xC7, "Home" }, { 0xC8, "Up" },
 			{ 0xC9, "Page Up" }, { 0xCB, "Left" }, { 0xCD, "Right" }, { 0xCF, "End" },

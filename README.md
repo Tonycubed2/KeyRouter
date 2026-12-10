@@ -33,6 +33,7 @@ Mods often grab the same key without knowing about each other. You press L and t
 
 ### Keyboard map (needs SKSE Menu Framework)
 - Hold **Backspace for 10 seconds** (you can change the key), or open it from the menu. It shows the keyboard plus mouse buttons, and the game pauses while it is open.
+- A **G-keys row (G1 to G9)** for keyboards with macro keys. Skyrim only sees a G-key when the keyboard software sends a normal key: in Logitech G Hub or Corsair iCUE assign G1 to **F13**, G2 to **F14** and so on up to G9 to **F21**. F13 to F24 also work as key names in mod config files.
 - Switchable **US (ANSI, 104 keys)** or **UK (ISO, 105 keys)** layout: the Layout button on the map, the settings page, or `Layout=` in `KeyRouter.ini`. The UK map has the tall Enter, the `#` key, the extra `\` key next to Left Shift, and UK labels.
 - Colors:
   - green: no mod uses the key

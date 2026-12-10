@@ -83,6 +83,10 @@ namespace Viewer
 				k.push_back({ 265, 25.5F, 3.25F, 2.0F, 1, "Wheel down" });
 				row(4.5F, 23.5F, { { 259, "M4" }, { 260, "M5" }, { 261, "M6" }, { 262, "M7" } });
 				k.push_back({ 263, 23.5F, 5.5F, 1, 1, "M8" });
+				// G-keys (Logitech G Hub / Corsair iCUE): G1-G9 assigned to F13-F21, which DirectInput
+				// reports as scan codes 0x64-0x6C
+				row(7.1F, 0, { { 0x64, "G1" }, { 0x65, "G2" }, { 0x66, "G3" }, { 0x67, "G4" }, { 0x68, "G5" }, { 0x69, "G6" },
+								  { 0x6A, "G7" }, { 0x6B, "G8" }, { 0x6C, "G9" } }, 1.5F);
 				return k;
 			}();
 			return keys;
@@ -131,6 +135,10 @@ namespace Viewer
 				default:
 					break;
 				}
+			}
+			if (a_code >= 0x64 && a_code <= 0x6C) {
+				const auto n = a_code - 0x64 + 1;
+				return std::format("G{} (works when G{} is set to F{} in G Hub / iCUE)", n, n, n + 12);
 			}
 			return Keys::Name(a_code);
 		}
@@ -697,7 +705,7 @@ namespace Viewer
 			const float cx = wpos.x + wsize.x * 0.5F;
 			const float titleY = wpos.y + 22;
 			const std::string title = "K E Y B O A R D   M A P";
-			const std::string sub = "104 KEYS + MOUSE   \xC2\xB7   WHEEL ZOOMS   \xC2\xB7   DRAG MOVES   \xC2\xB7   CLICK A KEY   \xC2\xB7   DOUBLE-CLICK: WHO GETS IT";
+			const std::string sub = "104 KEYS + G-KEYS + MOUSE   \xC2\xB7   WHEEL ZOOMS   \xC2\xB7   DRAG MOVES   \xC2\xB7   CLICK A KEY   \xC2\xB7   DOUBLE-CLICK: WHO GETS IT";
 			DrawCentered(dl, titleSize, cx, titleY, IM_COL32(225, 205, 160, 255), title);
 			const float tw = TextWidth(title, titleSize);
 			GoldRule(dl, cx - tw * 0.5F - wsize.x * 0.16F, cx - tw * 0.5F - 18, titleY + titleSize * 0.55F);
@@ -724,7 +732,7 @@ namespace Viewer
 			const bool released = IsItemDeactivated();
 
 			constexpr float kWidthUnits = 27.75F;
-			constexpr float kHeightUnits = 6.6F;
+			constexpr float kHeightUnits = 8.2F;
 			const float     fit = std::min(avail.x / kWidthUnits, avail.y / kHeightUnits);
 			if (g_zoom <= 0.0F) {
 				g_zoom = fit;
@@ -772,6 +780,8 @@ namespace Viewer
 			}
 			// "MOUSE" caption over the mouse panel
 			PaintText(dl, std::clamp(g_zoom * 0.28F, 9.0F, 26.0F), ImVec2{ origin.x + g_pan.x + 23.5F * g_zoom, origin.y + g_pan.y + 0.55F * g_zoom }, kTextDim, "MOUSE");
+			PaintText(dl, std::clamp(g_zoom * 0.28F, 9.0F, 26.0F), ImVec2{ origin.x + g_pan.x + 13.75F * g_zoom, origin.y + g_pan.y + 7.35F * g_zoom }, kTextDim,
+				"G-KEYS  (set G1-G9 to F13-F21 in G Hub / iCUE)");
 			ImDrawListManager::PopClipRect(dl);
 
 			if (click) {

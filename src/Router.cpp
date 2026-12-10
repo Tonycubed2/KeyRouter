@@ -173,6 +173,11 @@ namespace Router
 		// ---- state (g_lock)
 		std::array<KeyState, Keys::kMaxCode> g_keys;
 		std::array<bool, Keys::kMaxCode>     g_physical{};
+		// (5) For remote play reports (Parsec): a key the game still sees held for 5 seconds or more, and any
+		// gamepad input (a virtual controller can send input nobody gives). Once per press / every 2 seconds.
+		std::array<bool, 512>                g_stuckLogged{};
+		std::uint64_t                        g_padLoggedAt{ 0 };
+
 		std::optional<Popup>                 g_popup;
 		std::optional<Delivery>              g_delivery;
 		std::uint32_t                        g_popupSeq{ 0 };
@@ -203,6 +208,7 @@ namespace Router
 		SendEventFn g_originalSendEvent{ nullptr };
 
 		void Tick();
+		void LogStuckAndGamepad(const std::vector<RE::InputEvent*>& a_nodes, std::size_t a_first);
 
 		std::uint64_t NowMs()
 		{
@@ -1426,6 +1432,9 @@ namespace Router
 				}
 			}
 			ReconcileReleases(inFrame);
+			if (Settings::logKeys || Settings::diagnostics) {
+				LogStuckAndGamepad(nodes, firstReal);
+			}
 
 			// 1. Papyrus: learn which scripts want which key this frame
 			Diag::HookStep("reading listener list", "");
@@ -1933,6 +1942,50 @@ namespace Router
 				return;
 			}
 			SendFrame(frame, lock, true);
+		}
+
+		// g_lock held. (5) see g_stuckLogged
+		void LogStuckAndGamepad(const std::vector<RE::InputEvent*>& a_nodes, std::size_t a_first)
+		{
+			for (std::size_t i = a_first; i < a_nodes.size(); ++i) {
+				auto* e = a_nodes[i];
+				if (!e) {
+					continue;
+				}
+				const auto device = e->GetDevice();
+				if (device == RE::INPUT_DEVICE::kGamepad) {
+					const auto now = NowMs();
+					if (now - g_padLoggedAt >= 2000) {
+						g_padLoggedAt = now;
+						if (auto* b = e->GetEventType() == RE::INPUT_EVENT_TYPE::kButton ? e->AsButtonEvent() : nullptr) {
+							logger::info("[keys] gamepad input: button 0x{:X} value {:.2f} held {:.1f} s", b->GetIDCode(), b->Value(), b->HeldDuration());
+						} else if (e->GetEventType() == RE::INPUT_EVENT_TYPE::kThumbstick) {
+							auto* t = static_cast<RE::ThumbstickEvent*>(e);
+							logger::info("[keys] gamepad input: {} stick x {:.2f} y {:.2f}", t->IsLeft() ? "left" : "right", t->xValue, t->yValue);
+						} else {
+							logger::info("[keys] gamepad input: event type {}", static_cast<int>(e->GetEventType()));
+						}
+					}
+					continue;
+				}
+				if (e->GetEventType() != RE::INPUT_EVENT_TYPE::kButton || (device != RE::INPUT_DEVICE::kKeyboard && device != RE::INPUT_DEVICE::kMouse)) {
+					continue;
+				}
+				auto*      b = e->AsButtonEvent();
+				const auto id = b->GetIDCode();
+				const auto code = device == RE::INPUT_DEVICE::kMouse ? Keys::kMouseBase + id : id;
+				if (code >= g_stuckLogged.size()) {
+					continue;
+				}
+				if (!b->IsPressed() || b->IsDown()) {
+					g_stuckLogged[code] = false;
+					continue;
+				}
+				if (!g_stuckLogged[code] && b->HeldDuration() >= 5.0F) {
+					g_stuckLogged[code] = true;
+					logger::info("[keys] {} has been held down for {:.0f} s (if nobody is holding it, the key is stuck)", Keys::Name(code), b->HeldDuration());
+				}
+			}
 		}
 
 		void Tick()

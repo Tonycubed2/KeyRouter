@@ -1,5 +1,4 @@
-Version 4
-- More Informative Console is now a passive mod in the INI that comes with Key Router: its keys only work while the console is open, so it no longer counts as a conflict.
-- Snapshot is a passive mod too: its key (L) has to be held 8 seconds; a normal press does nothing.
-- Keyboard map, Move: KeyRouter.log now records every step (waiting for the new key, the key taken, done or failed and why). When Move is cancelled before a key was taken, the log says which key was held down from the start and which pressed key had no DirectX code.
-- Note for SE 1.5.97 players: key routing installs only on Anniversary Edition (1.6 and newer). On SE the keyboard map shows only the hotkeys of SKSE DLL mods; script (Papyrus) hotkeys such as SkyUI's or Jaxon's Positioner's need the routing hooks.
+Version 5
+- G-keys: the keyboard map has a new G1-G9 row. Skyrim only sees a G-key when the keyboard software sends a normal key for it, so in Logitech G Hub (or Corsair iCUE) assign G1 to F13, G2 to F14 and so on up to G9 to F21. The map then shows which mods use each G-key, and conflicts on them get the choice window like any other key.
+- F13 to F24 are now known everywhere: mod config files that use them are read, and they can be used as key names ("F13" ... "F24").
+- Logging for remote play (Parsec) reports: with LogKeys or Diagnostics on, KeyRouter.log notes a key the game has seen held down for 5 seconds or more (a stuck key), and gamepad input (a virtual controller can send input nobody gives).
